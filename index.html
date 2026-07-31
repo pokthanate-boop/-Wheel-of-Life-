@@ -1,0 +1,320 @@
+import React, { useState, useRef } from 'react';
+import { Info, Target, Download } from 'lucide-react';
+
+const categories = [
+  "การเรียน", 
+  "การเงิน", 
+  "การพัฒนาตนเอง", 
+  "ครอบครัว",
+  "เพื่อนฝูง", 
+  "สุขภาพ", 
+  "ความสงบในใจ", 
+  "ช่วยเหลือสังคม"
+];
+
+const initialScores = [4, 2, 7, 10, 8, 4, 8, 6];
+
+const RadarChart = ({ data, svgRef }) => {
+  const size = 450;
+  const center = size / 2;
+  const radius = 150;
+  const levels = 10;
+  
+  const getCoordinates = (score, index) => {
+    const angle = (Math.PI * 2 * index) / categories.length - Math.PI / 2;
+    const r = (score / levels) * radius;
+    return {
+      x: center + r * Math.cos(angle),
+      y: center + r * Math.sin(angle)
+    };
+  };
+
+  const gridPolygons = [];
+  for (let level = 1; level <= levels; level++) {
+    let points = '';
+    for (let i = 0; i < categories.length; i++) {
+      const { x, y } = getCoordinates(level, i);
+      points += `${x},${y} `;
+    }
+    gridPolygons.push(points);
+  }
+
+  let dataPointsStr = '';
+  const dataPoints = data.map((score, i) => {
+    const coords = getCoordinates(score, i);
+    dataPointsStr += `${coords.x},${coords.y} `;
+    return coords;
+  });
+
+  return (
+    <div className="flex justify-center items-center w-full max-w-md mx-auto aspect-square">
+      {/* ใช้ inline styles สำหรับฟอนต์ใน SVG แทน Tailwind classes 
+        เพื่อให้ตอน Export เป็นรูปภาพ ฟอนต์และการจัดรูปแบบยังคงอยู่ครบถ้วน 
+      */}
+      <svg 
+        ref={svgRef}
+        width="100%" 
+        height="100%" 
+        viewBox={`0 0 ${size} ${size}`} 
+        xmlns="http://www.w3.org/2000/svg"
+        style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
+      >
+        {/* White Background for Exporting */}
+        <rect width={size} height={size} fill="#ffffff" />
+        
+        {/* Background Grid */}
+        {gridPolygons.map((points, i) => (
+          <polygon 
+            key={`grid-${i}`} 
+            points={points} 
+            fill="none" 
+            stroke="#e2e8f0" 
+            strokeWidth={i === levels - 1 ? "2" : "1"} 
+          />
+        ))}
+
+        {/* Axes */}
+        {categories.map((cat, i) => {
+          const { x, y } = getCoordinates(levels, i);
+          return (
+            <line 
+              key={`axis-${i}`} 
+              x1={center} y1={center} 
+              x2={x} y2={y} 
+              stroke="#cbd5e1" 
+              strokeWidth="1.5" 
+            />
+          );
+        })}
+
+        {/* Scale Numbers */}
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => {
+             const { x, y } = getCoordinates(num, 2); 
+             return (
+                 <text 
+                    key={`num-${num}`} 
+                    x={x - 8} 
+                    y={y - 8} 
+                    fontSize="12" 
+                    fontWeight="600" 
+                    fill="#64748b"
+                 >
+                     {num}
+                 </text>
+             )
+        })}
+
+        {/* Labels */}
+        {categories.map((cat, i) => {
+          const { x, y } = getCoordinates(levels + 1.6, i);
+          let anchor = "middle";
+          if (x > center + 15) anchor = "start";
+          if (x < center - 15) anchor = "end";
+          
+          return (
+            <text 
+              key={`label-${i}`} 
+              x={x} y={y} 
+              textAnchor={anchor} 
+              dominantBaseline="middle"
+              fill="#1e3a8a"
+              fontSize="14"
+              fontWeight="bold"
+            >
+              {cat}
+            </text>
+          );
+        })}
+
+        {/* Data Area */}
+        <polygon 
+          points={dataPointsStr} 
+          fill="rgba(59, 130, 246, 0.15)"
+          stroke="#1e40af"
+          strokeWidth="3" 
+          strokeLinejoin="round"
+        />
+
+        {/* Data Points */}
+        {dataPoints.map((point, i) => (
+          <circle 
+            key={`point-${i}`} 
+            cx={point.x} cy={point.y} 
+            r="6" 
+            fill="#f97316"
+            stroke="#ffffff"
+            strokeWidth="2"
+          />
+        ))}
+
+        {/* Center Blue Circle */}
+        <circle cx={center} cy={center} r="14" fill="#3b82f6" />
+      </svg>
+    </div>
+  );
+};
+
+export default function App() {
+  const [scores, setScores] = useState(initialScores);
+  const svgRef = useRef(null);
+
+  const handleScoreChange = (index, newValue) => {
+    const newScores = [...scores];
+    newScores[index] = Number(newValue);
+    setScores(newScores);
+  };
+
+  const handleSaveImage = () => {
+    const svgElement = svgRef.current;
+    if (!svgElement) return;
+
+    // Serialize SVG
+    const serializer = new XMLSerializer();
+    let svgString = serializer.serializeToString(svgElement);
+
+    // Create a Blob from the SVG String
+    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+
+    // Create an Image and draw it to Canvas to export as PNG
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      // Set high resolution for the exported image (800x800)
+      canvas.width = 800; 
+      canvas.height = 800;
+      const ctx = canvas.getContext('2d');
+      
+      // Draw white background to ensure transparency doesn't show as black on some viewers
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Draw the SVG image onto the canvas
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+
+      // Create download link
+      const pngUrl = canvas.toDataURL('image/png');
+      const downloadLink = document.createElement('a');
+      downloadLink.href = pngUrl;
+      downloadLink.download = 'wheel-of-life-chart.png';
+      
+      // Trigger download
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      document.body.removeChild(downloadLink);
+    };
+    img.src = url;
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 font-sans">
+      <div className="max-w-6xl mx-auto space-y-8">
+        
+        {/* Header Section */}
+        <header className="text-center space-y-4">
+          <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 flex items-center justify-center gap-3">
+            <Target className="w-10 h-10 text-orange-500" />
+            แบบประเมิน วงล้อชีวิต
+          </h1>
+          <p className="text-slate-600 max-w-2xl mx-auto">
+            เครื่องมือช่วยสะท้อนภาพรวมชีวิตในปัจจุบันเทียบกับเป้าหมายที่ตั้งไว้ เพื่อให้เห็นความเชื่อมโยงและปรับสมดุลชีวิตในแต่ละด้าน
+          </p>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+          
+          {/* Left Column: Instructions & Table */}
+          <div className="space-y-6">
+            
+            {/* Instructions Card */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+              <h2 className="text-xl font-bold flex items-center gap-2 mb-4 text-blue-800">
+                <Info className="w-6 h-6" /> วิธีการให้คะแนน
+              </h2>
+              <ul className="space-y-3 text-sm md:text-base text-slate-700 list-disc list-inside">
+                <li>ให้คะแนนแต่ละด้าน ทั้ง 8 ด้าน (0-10 คะแนน)</li>
+                <li><strong>คะแนนเต็ม 10</strong> คือ เป้าหมายสูงสุดที่คุณอยากได้ในด้านนั้น</li>
+                <li><strong>คะแนนที่คุณให้</strong> วัดจากสถานการณ์ปัจจุบันว่าทำได้เท่าไหร่แล้วเมื่อเทียบกับเป้าหมาย</li>
+              </ul>
+              
+              <div className="mt-4 p-4 bg-yellow-50 rounded-xl border border-yellow-200 text-sm">
+                <p className="font-semibold text-yellow-800 mb-1">ตัวอย่าง (ด้านการเงิน):</p>
+                <p className="text-yellow-700">เป้าหมาย (10) = มีเงินเก็บลงทุน 100,000 บาท ปลายปี</p>
+                <p className="text-yellow-700">ปัจจุบัน = เก็บได้ 50,000 บาท</p>
+                <p className="text-yellow-700"><strong>ดังนั้น ให้คะแนนด้านนี้ = 5/10</strong></p>
+              </div>
+              
+              <p className="mt-4 text-sm italic text-slate-500 text-center">
+                * การให้คะแนนเป็นเพียงการเช็คตัวเองว่า ภาพรวมปัจจุบันเป็นไปตามเป้าหมายหรือไม่
+              </p>
+            </div>
+
+            {/* Input Table */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 text-sm md:text-base border-b border-slate-200">
+                      <th className="p-4 font-semibold w-1/3">ด้านของชีวิต</th>
+                      <th className="p-4 font-semibold w-1/4 text-center">คะแนน (0-10)</th>
+                      <th className="p-4 font-semibold text-center">ปรับระดับ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {categories.map((cat, index) => (
+                      <tr key={cat} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                        <td className="p-4 font-medium text-slate-800">{cat}</td>
+                        <td className="p-4 text-center">
+                          <span className="inline-block w-10 text-lg font-bold text-blue-600 bg-blue-50 py-1 rounded-md">
+                            {scores[index]}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          <input 
+                            type="range" 
+                            min="0" 
+                            max="10" 
+                            value={scores[index]}
+                            onChange={(e) => handleScoreChange(index, e.target.value)}
+                            className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-500"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+
+          {/* Right Column: Chart */}
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 sticky top-8 flex flex-col items-center justify-center min-h-[500px]">
+            <h3 className="text-2xl font-bold text-center mb-4 text-slate-800">วงล้อชีวิตของคุณ</h3>
+            
+            <RadarChart data={scores} svgRef={svgRef} />
+            
+            <div className="mt-6 flex flex-col items-center gap-4 w-full">
+              <p className="text-sm text-slate-500 text-center">
+                ลากเส้นต่อจุดเพื่อให้เห็นความเชื่อมโยงกัน (ปรับที่ตารางด้านซ้าย)
+              </p>
+              
+              <button 
+                onClick={handleSaveImage}
+                className="flex items-center justify-center gap-2 w-full max-w-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-all shadow-sm hover:shadow-md"
+              >
+                <Download className="w-5 h-5" />
+                บันทึกภาพกราฟ (PNG)
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
